@@ -1,0 +1,45 @@
+[package]
+name = "target"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "TARGET - a local, open LLM agent harness with a desktop interface."
+license = "MIT"
+authors = ["TARGET"]
+readme = "README.md"
+keywords = ["llm", "agent", "harness", "openai", "desktop"]
+categories = ["development-tools"]
+
+[[bin]]
+name = "target"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+futures-util = "0.3"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tao = "0.37"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4"] }
+walkdir = "2"
+wry = "0.57"
+
+[build-dependencies]
+winres = "0.1"
+
+[profile.release]
+lto = "thin"
+strip = true
+opt-level = 3
+
+[profile.dev]
+opt-level = 0

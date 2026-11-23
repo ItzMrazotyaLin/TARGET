@@ -1,0 +1,140 @@
+<!doctype html>
+
+
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>TARGET</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="intro" class="intro" aria-hidden="true">
+    <div class="intro-inner">
+        <pre class="intro-art">
+       ████████╗ █████╗ ██████╗  ██████╗ ███████╗████████╗
+       ╚══██╔══╝██╔══██╗██╔══██╗██╔════╝ ██╔════╝╚══██╔══╝
+       ██║   ███████║██████╔╝██║  ███╗█████╗     ██║
+       ██║   ██╔══██║██╔══██╗██║   ██║██╔══╝     ██║
+       ██║   ██║  ██║██║  ██║╚██████╔╝███████╗   ██║
+       ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝   ╚═╝
+        </pre
+      <div class="intro-meta">
+        <span class="intro-line"></span>
+        <span class="intro-label">LOCAL AGENT HARNESS</span>
+        <span class="intro-line"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="app" class="app">
+    <aside class="sidebar">
+      <div class="brand">
+
+      </div>
+
+      <button id="new-session" class="btn primary wide">
+        <span class="btn-icon" data-icon="plus"></span>
+        <span>Новая сессия</span>
+      </button>
+
+      <div class="side-scroll">
+        <div class="side-section">
+          <div class="side-heading">
+            <span>Проекты</span>
+            <button id="pick-project" class="icon-btn small" title="Добавить проект" aria-label="Добавить проект">
+              <span data-icon="folder-plus"></span>
+            </button>
+          </div>
+          <div id="project-list" class="project-list"></div>
+        </div>
+      </div>
+
+      <div class="side-footer">
+        <button class="nav-item active" data-view="chat">
+          <span data-icon="chat"></span><span>Чат</span>
+        </button>
+        <button class="nav-item" data-view="files">
+          <span data-icon="files"></span><span>Файлы</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span data-icon="settings"></span><span>Настройки</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button id="sidebar-toggle" class="icon-btn" aria-label="Свернуть панель" title="Свернуть панель">
+          <span data-icon="menu"></span>
+        </button>
+
+        <button id="workspace-chip" class="workspace-chip" title="Выбрать папку проекта">
+          <span class="workspace-icon" data-icon="folder"></span>
+          <span class="workspace-text">
+            <span id="workspace-name" class="workspace-name">Выберите проект</span>
+            <span id="workspace-path" class="workspace-path">Папка не выбрана</span>
+          </span>
+          <span class="workspace-chevron" data-icon="chevron-down"></span>
+        </button>
+
+        <div class="topbar-spacer"></div>
+
+        <div class="context-meter" id="context-meter">
+          <div class="context-labels">
+            <span class="context-title">Контекст</span>
+            <span class="context-value" id="context-text">—</span>
+          </div>
+          <div class="context-track"><div class="context-fill" id="context-fill"></div></div>
+        </div>
+
+        <div class="model-picker">
+          <button id="model-button" class="model-button" aria-haspopup="listbox">
+            <span class="model-dot"></span>
+            <span class="model-name">Модель не выбрана</span>
+            <span class="model-provider"></span>
+            <span class="model-chevron" data-icon="chevron-down"></span>
+          </button>
+          <div id="model-menu" class="model-menu hidden"></div>
+        </div>
+
+        <button id="stop-button" class="btn subtle stop-button hidden">
+          <span data-icon="stop"></span><span>Остановить</span>
+        </button>
+      </header>
+
+      <section id="view-chat" class="view chat-view">
+        <div id="messages" class="messages"></div>
+        <div class="composer-wrap">
+          <div id="attachments" class="attachments hidden"></div>
+          <div class="composer" id="composer">
+            <textarea id="prompt" rows="1" placeholder="Опишите задачу для агента…" spellcheck="false"></textarea>
+            <div class="composer-actions">
+              <button id="attach" class="icon-btn" title="Прикрепить файлы" aria-label="Прикрепить файлы">
+                <span data-icon="paperclip"></span>
+              </button>
+              <span class="composer-hint"></span>
+              <button id="send" class="send-btn" title="Отправить" aria-label="Отправить">
+                <span data-icon="arrow-up"></span>
+              </button>
+            </div>
+          </div>
+          <div class="composer-foot">
+            <span id="composer-context">Агент работает внутри выбранной папки.</span>
+            <span id="composer-model"></span>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-files" class="view files-view hidden"></section>
+      <section id="view-settings" class="view settings-view hidden"></section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <div id="modal-root"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

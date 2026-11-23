@@ -1,0 +1,33 @@
+# See https://github.com/github/gitignore/blob/master/Rust.gitignore for the full entry
+
+# Binary files
+target/
+
+# Visual Studio code
+.vscode/
+*.code-workspace
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# IDE folders
+.idea/
+.vscode/
+
+# OpenSSL
+openssl-1.1/
+openssl-3.0/
+
+# Executables
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Installers
+*.msi
+*.pkg
+
+# CI
+.env
