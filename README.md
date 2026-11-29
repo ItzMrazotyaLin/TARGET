@@ -1,7 +1,7 @@
 # TARGET
 
 <p align="center">
-  <img src="assets/icon.png" alt="TARGET" width="128">
+  <img src="assets/icon.ico" alt="TARGET" width="128">
 </p>
 
 <h1 align="center">TARGET</h1>

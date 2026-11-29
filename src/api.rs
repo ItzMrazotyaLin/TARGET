@@ -1,6 +1,6 @@
 //! Local HTTP API consumed by the embedded interface.
 
-use std::{convert::Infallible, path::PathBuf, sync::Arc, time::Duration};
+use std::{fs, path::Path, path::PathBuf, convert::Infallible, sync::Arc, time::Duration};
 
 use axum::{
     extract::{Path as AxumPath, Query, State},
@@ -32,6 +32,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/styles.css", get(styles))
         .route("/app.js", get(app_js))
         .route("/favicon.ico", get(favicon))
+        .route("/fonts/{filename}", get(font))
         .route("/api/bootstrap", get(bootstrap))
         .route("/api/config", get(get_config).put(put_config))
         .route("/api/providers", post(upsert_provider))
@@ -864,6 +865,26 @@ async fn reveal(
     }
 
     Ok(Json(json!({ "ok": true })))
+}
+
+async fn font(AxumPath(filename): AxumPath<String>) -> impl IntoResponse {
+    let fonts_dir = Path::new("ui/fonts");
+    let font_path = fonts_dir.join(&filename);
+    if !font_path.is_file() {
+        return (StatusCode::NOT_FOUND, [(header::CONTENT_TYPE, "text/plain")], Vec::<u8>::new());
+    }
+    let mime_type = match font_path.extension().and_then(|ext| ext.to_str()) {
+        Some("ttf") => "font/ttf",
+        Some("otf") => "font/otf",
+        Some("woff") => "font/woff",
+        Some("woff2") => "font/woff2",
+        Some("css") => "text/css",
+        Some("js") => "application/javascript",
+        Some("html") => "text/html",
+        _ => "application/octet-stream",
+    };
+    let bytes = fs::read(&font_path).unwrap_or_default();
+    (StatusCode::OK, [(header::CONTENT_TYPE, mime_type)], bytes)
 }
 
 fn canonical_workspace(path: &str) -> Result<String, ApiError> {

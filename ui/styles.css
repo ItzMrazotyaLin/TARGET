@@ -1,6 +1,24 @@
 /* TARGET — minimal local agent interface */
 
 
+/* ============================ fonts ============================ */
+
+@font-face {
+  font-family: 'AnticDidone';
+  src: url('/fonts/AnticDidone-Regular.ttf') format('ttf');
+  font-display: swap;
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/Inter_18pt-Thin.ttf') format('ttf');
+  font-display: swap;
+  font-weight: 100;
+  font-style: normal;
+}
+
 :root {
   color-scheme: dark;
   /* Основной фон — RGB(23,22,21) */
@@ -24,8 +42,8 @@
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
   --radius: 6px;
 
-  /* Основной шрифт — Antic Didone через Google Fonts */
-
+  /* Основной шрифт — Antic Didone (bundled) */
+  --sans: 'AnticDidone', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
 }
 
@@ -1048,9 +1066,9 @@ body.ready .app { opacity: 1; }
 }
 .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--border-strong); }
 .field-hint { margin: 5px 0 0; font-size: 10.5px; color: var(--faint); line-height: 1.5; }
-.field.checkbox { display: flex; flex-direction: column; gap: 4px; }
+.field.checkbox { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
 .field.checkbox label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
-.field.checkbox input { width: auto; }
+.field.checkbox input { width: auto; margin: 0; }
 .models-textarea { font-family: var(--mono); font-size: 11px; line-height: 1.55; }
 .presets { display: flex; flex-wrap: wrap; gap: 5px; }
 .preset {
