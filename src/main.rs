@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod api;
 mod app;
@@ -94,15 +94,27 @@ fn run_window(url: &str) -> Result<()> {
     };
 
     let event_loop = EventLoop::new();
-    let window = WindowBuilder::new()
+    let mut builder = WindowBuilder::new()
         .with_title("TARGET")
         .with_inner_size(LogicalSize::new(1380.0, 880.0))
-        .with_min_inner_size(LogicalSize::new(980.0, 640.0))
+        .with_min_inner_size(LogicalSize::new(980.0, 640.0));
+
+    #[cfg(target_os = "windows")]
+    {
+        use tao::platform::windows::IconExtWindows;
+        use tao::window::Icon;
+        if let Ok(icon) = Icon::from_resource(1, None) {
+            builder = builder.with_window_icon(Some(icon));
+        }
+    }
+
+    let window = builder
         .build(&event_loop)
         .context("Unable to create the application window")?;
 
     let _webview = wry::WebViewBuilder::new()
         .with_url(url)
+        .with_devtools(false)
         .build(&window)
         .context("Unable to create the WebView2 surface")?;
 

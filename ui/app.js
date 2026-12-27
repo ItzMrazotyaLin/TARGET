@@ -525,9 +525,30 @@ async function boot() {
   maybeReveal();
 }
 
+function resolveTheme() {
+  const pref = state.config && state.config.theme;
+  if (pref === 'light' || pref === 'dark') return pref;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+    ? 'light'
+    : 'dark';
+}
+
 function applyTheme() {
-  const theme = state.config && state.config.theme === 'light' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = theme;
+  const resolved = resolveTheme();
+  document.documentElement.dataset.theme = resolved;
+  try {
+    localStorage.setItem('target-theme', (state.config && state.config.theme) || 'system');
+  } catch (_) {}
+}
+
+if (window.matchMedia) {
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const onSystemThemeChange = () => {
+    const pref = state.config && state.config.theme;
+    if (pref !== 'light' && pref !== 'dark') applyTheme();
+  };
+  if (mq.addEventListener) mq.addEventListener('change', onSystemThemeChange);
+  else if (mq.addListener) mq.addListener(onSystemThemeChange);
 }
 
 /* -------------------------------------------------------------- sidebar */
@@ -595,6 +616,39 @@ async function setWorkspace(path) {
     const payload = { path };
     if (state.session) payload.session_id = state.session.id;
     const result = await api('/api/workspace', { method: 'POST', body: payload });
+    if (state.config) {
+      state.config.last_workspace = result.workspace;
+      const recent = Array.isArray(state.config.recent_workspaces) ? state.config.recent_workspaces : [];
+      state.config.recent_workspaces = [result.workspace, ...recent.filter((item) => item !== result.workspace)].slice(0, 12);
+    }
+    state.workspaces = result.workspaces || state.workspaces || [];
+    if (result.workspace && !state.workspaces.includes(result.workspace)) {
+      state.workspaces.unshift(result.workspace);
+    }
+    if (state.session) {
+      state.session.workspace = result.workspace;
+      resetFiles();
+    }
+    renderSidebar();
+    renderTopbar();
+    updateComposer();
+    toast('Папка: ' + basename(result.workspace));
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function chooseProject() {
+  const path = await pickDirectory();
+  if (!path) return;
+  await setWorkspace(path);
+}
+
+async function setWorkspace(path) {
+  try {
+    const payload = { path };
+    if (state.session) payload.session_id = state.session.id;
+    const result = await api('/api/workspace', { method: 'POST', body: payload });
     if (state.config) state.config.last_workspace = result.workspace;
     state.workspaces = result.workspaces || state.workspaces;
     if (state.session) {
@@ -613,15 +667,15 @@ async function setWorkspace(path) {
 function openWorkspaceMenu(anchor) {
   closeFloatingMenus();
   const menu = el('div', 'model-menu ws-menu');
-  const list = (state.workspaces || []).slice(0, 8);
+  const list = Array.from(new Set((state.workspaces || []).filter(Boolean)));
   if (list.length) {
     const group = el('div', 'model-group');
     group.append(el('div', 'model-group-name', 'Проекты'));
     list.forEach((path) => {
-      const item = el('button',);
+      const item = el('button', 'model-item');
       const name = el('span', 'model-item-name', basename(path) || path);
-      const full = el('span', 'model-item-ctx', shortText(path, 32));
-      item.append( name, full);
+      const full = el('span', 'model-item-ctx', shortText(path, 36));
+      item.append(name, full);
       if (path === currentWorkspace()) item.classList.add('active');
       item.addEventListener('click', () => {
         closeFloatingMenus();
@@ -630,9 +684,13 @@ function openWorkspaceMenu(anchor) {
       group.append(item);
     });
     menu.append(group);
+  } else {
+    const empty = el('div', 'model-empty');
+    empty.textContent = 'Проектов пока нет.';
+    menu.append(empty);
   }
   const choose = el('button', 'model-manage');
-  choose.innerHTML = '<span>Выбрать папку…</span>';
+  choose.innerHTML = '<span>Добавить папку…</span>';
   choose.addEventListener('click', () => {
     closeFloatingMenus();
     chooseProject();
@@ -643,12 +701,12 @@ function openWorkspaceMenu(anchor) {
   menu.style.position = 'fixed';
   menu.style.left = Math.round(rect.left) + 'px';
   menu.style.top = Math.round(rect.bottom + 6) + 'px';
-  menu.style.width = Math.max(Math.round(rect.width), 320) + 'px';
+  menu.style.width = Math.max(Math.round(rect.width), 340) + 'px';
+  menu.style.maxHeight = '360px';
+  menu.style.overflowY = 'auto';
   menu.dataset.floating = '1';
   document.body.append(menu);
 }
-
-/* ---------------------------------------------------------------- sidebar render */
 
 function projectGroups() {
   const groups = new Map();
@@ -687,7 +745,6 @@ function renderSidebar() {
     folder.innerHTML = icon('folder');
     const name = el('span', 'project-name', basename(workspace) || workspace);
     name.title = workspace;
-    const count = el('span', 'project-count', String(sessions.length));
     const add = el('button', 'icon-btn small project-add');
     add.title = 'Новая сессия в этом проекте';
     add.setAttribute('aria-label', 'Новая сессия в этом проекте');
@@ -697,7 +754,16 @@ function renderSidebar() {
       newSession(workspace);
     });
 
-    head.append(caret, folder, name, count, add);
+    const removeProject = el('button', 'icon-btn small project-remove');
+    removeProject.title = 'Удалить проект';
+    removeProject.setAttribute('aria-label', 'Удалить проект');
+    removeProject.innerHTML = icon('trash');
+    removeProject.addEventListener('click', (event) => {
+      event.stopPropagation();
+      deleteWorkspace(workspace, sessions.length);
+    });
+
+    head.append(caret, folder, name, add, removeProject);
     head.addEventListener('click', () => {
       if (state.collapsed.has(workspace)) state.collapsed.delete(workspace);
       else state.collapsed.add(workspace);
@@ -824,15 +890,55 @@ async function deleteSession(session) {
   if (!ok) return;
   try {
     await api('/api/sessions/' + encodeURIComponent(session.id), { method: 'DELETE' });
-    if (state.session && state.session.id === session.id) {
+    const wasActive = state.session && state.session.id === session.id;
+    if (wasActive) {
       state.session = null;
       state.context = { used: 0, max: 0 };
+    }
+    await refreshSessions();
+    if (wasActive) {
       renderChat();
       renderTopbar();
       updateComposer();
     }
+    toast('Чат удалён');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function deleteWorkspace(workspace, sessionCount) {
+  const name = basename(workspace) || workspace;
+  const countText = sessionCount ? ` и чаты (${sessionCount})` : '';
+  const ok = await confirmDialog(
+    'Удалить проект?',
+    `Проект "${name}" будет удалён из списка${countText}. Файлы на диске не будут удалены.`,
+    'Удалить'
+  );
+  if (!ok) return;
+  try {
+    const result = await api('/api/workspace', { method: 'DELETE', body: { path: workspace } });
+    if (state.config) {
+      state.config.last_workspace = result.workspaces && result.workspaces[0] ? result.workspaces[0] : null;
+      state.config.recent_workspaces = result.workspaces || [];
+    }
+    state.workspaces = result.workspaces || [];
+
+    const activeWorkspace = state.session ? state.session.workspace : null;
+    if (activeWorkspace === workspace) {
+      state.session = null;
+      state.context = { used: 0, max: 0 };
+    }
     await refreshSessions();
-    toast('Сессия удалена');
+    if (!state.session) {
+      renderChat();
+      renderTopbar();
+      updateComposer();
+    } else {
+      renderSidebar();
+      renderTopbar();
+    }
+    toast('Проект удалён из списка');
   } catch (error) {
     toast(error.message, 'error');
   }
@@ -1170,20 +1276,23 @@ function renderChat() {
   }
 
   if (!state.session) {
+    const hasChats = state.sessions && state.sessions.length > 0;
     const panel = el('div', 'empty-panel');
     const mark = el('div', 'empty-mark', 'T');
-    const title = el('h2', null, 'Начните работу');
+    const title = el('h2', null, hasChats ? 'Добро пожаловать' : 'Начните первый диалог');
     const text = el(
       'p',
       null,
-      'Выберите папку проекта. Агент сможет читать и изменять файлы только внутри неё, а опасные действия будет запрашивать отдельно.'
+      hasChats
+        ? 'Выберите чат слева или создайте новый. После этого можно сразу отправлять первое сообщение.'
+        : 'Провайдер уже подключён. Создайте чат и отправьте первое сообщение — агент поможет с задачей в выбранной папке проекта.'
     );
     const row = el('div', 'empty-actions');
-    const choose = el('button', 'btn primary', 'Выбрать проект');
+    const createBtn = el('button', 'btn primary', 'Новый чат');
+    createBtn.addEventListener('click', () => newSession());
+    const choose = el('button', 'btn', 'Выбрать проект');
     choose.addEventListener('click', chooseProject);
-    const create = el('button', 'btn', 'Новая сессия');
-    create.addEventListener('click', () => newSession());
-    row.append(choose, create);
+    row.append(createBtn, choose);
     panel.append(mark, title, text, row);
     box.append(panel);
     updateContext(0, 0);
@@ -2051,7 +2160,7 @@ function closeModal() {
 function openModal(options) {
   closeModal();
   const overlay = el('div', 'modal-overlay');
-  const modal = el('div', 'modal' + (options.size === 'small' ? ' small' : ''));
+  const modal = el('div', 'modal' + (options.size === 'small' ? ' small' : '') + (options.wide ? ' wide' : ''));
   const head = el('div', 'modal-head');
   head.append(el('h2', null, options.title || ''));
   const close = el('button', 'icon-btn');
@@ -2165,6 +2274,7 @@ function renderSettings() {
   scroll.append(head);
 
   scroll.append(renderProvidersSection());
+  scroll.append(renderAppearanceSection());
   scroll.append(renderBehaviorSection());
   scroll.append(renderDataSection());
   view.append(scroll);
@@ -2289,21 +2399,56 @@ function fieldBlock(labelText, control, hint) {
   return wrap;
 }
 
+function formatNumberValue(value, step) {
+  const decimals = String(step).includes('.') ? String(step).split('.')[1].length : 0;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return String(value);
+  if (decimals === 0) return String(Math.round(n));
+  return String(parseFloat(n.toFixed(decimals)));
+}
+
 function numberField(label, value, min, max, step, hint, onChange) {
   const input = el('input');
   input.type = 'number';
   input.min = String(min);
   input.max = String(max);
   input.step = String(step);
-  input.value = String(value);
+  input.value = formatNumberValue(value, step);
   input.addEventListener('change', () => {
     let next = Number(input.value);
     if (!Number.isFinite(next)) next = value;
     next = Math.max(min, Math.min(max, next));
-    input.value = String(next);
+    input.value = formatNumberValue(next, step);
     onChange(next);
   });
   return fieldBlock(label, input, hint);
+}
+
+function renderAppearanceSection() {
+  const section = el('div', 'settings-section');
+  section.append(
+    sectionHead('Оформление', 'Настройки внешнего вида интерфейса.')
+  );
+
+  const grid = el('div', 'settings-grid');
+
+  const theme = el('select');
+  [
+    { value: 'system', label: 'Автоматически' },
+    { value: 'light', label: 'Светлая' },
+    { value: 'dark', label: 'Тёмная' },
+  ].forEach((option) => {
+    const node = el('option', null, option.label);
+    node.value = option.value;
+    theme.append(node);
+  });
+  const current = state.config && state.config.theme;
+  theme.value = ['system', 'light', 'dark'].includes(current) ? current : 'system';
+  theme.addEventListener('change', () => updateConfig({ theme: theme.value }));
+  grid.append(fieldBlock('Тема', theme, '«Автоматически» использует текущую тему оформления Windows.'));
+
+  section.append(grid);
+  return section;
 }
 
 function renderBehaviorSection() {
@@ -2336,18 +2481,6 @@ function renderBehaviorSection() {
     )
   );
 
-  const theme = el('select');
-  [
-    { value: 'dark', label: 'Тёмная' },
-    { value: 'light', label: 'Светлая' },
-  ].forEach((option) => {
-    const node = el('option', null, option.label);
-    node.value = option.value;
-    theme.append(node);
-  });
-  theme.value = state.config.theme === 'light' ? 'light' : 'dark';
-  theme.addEventListener('change', () => updateConfig({ theme: theme.value }));
-  grid.append(fieldBlock('Тема интерфейса', theme));
 
   grid.append(
     checkboxField(
@@ -2515,6 +2648,10 @@ function parseModels(text) {
 
 function openProviderModal(provider) {
   const editing = !!provider;
+  let currentProvider = provider ? { ...provider, models: [...(provider.models || [])] } : null;
+  let models = (provider?.models || []).map((m) => ({ id: m.id, name: m.name || m.id, context: m.context || 0 }));
+  let filterText = '';
+
   const body = el('div');
 
   const nameInput = el('input');
@@ -2524,65 +2661,184 @@ function openProviderModal(provider) {
 
   const urlInput = el('input');
   urlInput.type = 'text';
-  urlInput.placeholder = 'https://api.example.com/v1';
+  urlInput.placeholder = 'https://openrouter.ai/api/v1';
   urlInput.value = provider ? provider.base_url : '';
   urlInput.spellcheck = false;
 
   const keyInput = el('input');
   keyInput.type = 'password';
-  keyInput.placeholder = editing && provider.has_key ? '•••••••• (не менять)' : 'необязательно';
+  keyInput.placeholder = editing && provider.has_key ? 'Оставьте пустым, чтобы не менять' : 'Необязательно';
   keyInput.spellcheck = false;
 
-  const modelsInput = el('textarea');
-  modelsInput.rows = 5;
-  modelsInput.spellcheck = false;
-  modelsInput.className = 'models-textarea';
-  modelsInput.placeholder = 'gpt-4o | 128000\ngpt-4o-mini\nllama3.1:8b';
-  if (provider && provider.models.length) {
-    modelsInput.value = provider.models
-      .map((model) => (model.context ? model.id + ' | ' + model.context : model.id))
-      .join('\n');
-  }
-
   body.append(
-    fieldBlock('Название', nameInput, 'Как провайдер будет называться в интерфейсе.'),
-    fieldBlock('Base URL', urlInput, 'Например, https://api.openai.com/v1 — путь /chat/completions добавится сам.'),
+    fieldBlock('Название', nameInput, 'Имя, под которым провайдер будет виден в списке.'),
+    fieldBlock('Base URL', urlInput, 'Например, https://api.openai.com/v1. Суффикс /chat/completions добавится сам.'),
     fieldBlock(
       'API-ключ',
       keyInput,
       editing
-        ? 'Оставьте пустым, чтобы сохранить текущий ключ. Для локальных серверов ключ не нужен.'
-        : 'Для локальных серверов (Ollama, LM Studio) можно оставить пустым.'
+        ? 'Введите новый ключ, чтобы заменить старый. Пустое поле оставит ключ как есть.'
+        : 'Для локальных серверов (Ollama, LM Studio) ключ можно оставить пустым.'
     )
   );
 
-  const presets = el('div', 'presets');
-  PRESETS.forEach((preset) => {
-    const chip = el('button', 'preset', preset.name);
-    chip.type = 'button';
-    chip.addEventListener('click', () => {
-      if (!nameInput.value.trim()) nameInput.value = preset.name;
-      urlInput.value = preset.url;
-      urlInput.focus();
+  // Models picker
+  const editor = el('div', 'models-editor');
+  const modelsHead = el('div', 'models-picker-head');
+  const modelsTitle = el('div');
+  modelsTitle.append(el('label', null, 'Модели'));
+  const modelsCount = el('span', 'muted-small', '');
+  modelsTitle.append(modelsCount);
+  modelsHead.append(modelsTitle);
+
+  const modelsActions = el('div', 'models-picker-actions');
+  const loadBtn = el('button', 'btn', 'Загрузить с API');
+  loadBtn.type = 'button';
+  const clearBtn = el('button', 'btn', 'Очистить');
+  clearBtn.type = 'button';
+  modelsActions.append(loadBtn, clearBtn);
+  modelsHead.append(modelsActions);
+  editor.append(modelsHead);
+
+  const searchInput = el('input', 'models-search');
+  searchInput.type = 'text';
+  searchInput.placeholder = 'Поиск модели...';
+  searchInput.spellcheck = false;
+  editor.append(searchInput);
+
+  const modelsList = el('div', 'models-picker-list');
+  editor.append(modelsList);
+
+  const manualRow = el('div', 'models-manual-row');
+  const manualInput = el('input');
+  manualInput.type = 'text';
+  manualInput.placeholder = 'Добавить модель вручную (id)';
+  manualInput.spellcheck = false;
+  const addManualBtn = el('button', 'btn', 'Добавить');
+  addManualBtn.type = 'button';
+  manualRow.append(manualInput, addManualBtn);
+  editor.append(manualRow);
+
+  const modelsHint = el('p', 'field-hint', 'Загрузите модели с API или добавьте вручную. Кнопка удаления убирает модель из списка.');
+  editor.append(modelsHint);
+  body.append(editor);
+
+  function updateCount() {
+    modelsCount.textContent = models.length ? `Моделей: ${models.length}` : 'Список пуст';
+  }
+
+  function renderModelsList() {
+    clear(modelsList);
+    const q = filterText.trim().toLowerCase();
+    const items = models.filter((m) => !q || m.id.toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q));
+    if (!items.length) {
+      modelsList.append(el('div', 'models-picker-empty', models.length ? 'Ничего не найдено.' : 'Список моделей пуст. Нажмите «Загрузить с API» или добавьте модель вручную.'));
+      updateCount();
+      return;
+    }
+    items.forEach((model) => {
+      const row = el('div', 'model-pick-row');
+      const info = el('div', 'model-pick-info');
+      info.append(el('span', 'model-pick-id', model.id));
+      const meta = el('span', 'model-pick-meta', model.context ? formatTokens(model.context) + ' ctx' : '');
+      const delBtn = el('button', 'icon-btn model-remove-btn');
+      delBtn.type = 'button';
+      delBtn.title = 'Удалить модель';
+      delBtn.setAttribute('aria-label', 'Удалить модель');
+      delBtn.innerHTML = icon('trash');
+      delBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        models = models.filter((m) => m.id !== model.id);
+        renderModelsList();
+      });
+      row.append(info, meta, delBtn);
+      modelsList.append(row);
     });
-    presets.append(chip);
+    updateCount();
+  }
+
+  function addManualModel() {
+    const id = manualInput.value.trim();
+    if (!id) return;
+    if (!models.some((m) => m.id === id)) {
+      models.push({ id, name: id, context: 0 });
+    }
+    manualInput.value = '';
+    renderModelsList();
+  }
+
+  searchInput.addEventListener('input', () => {
+    filterText = searchInput.value;
+    renderModelsList();
   });
 
+  addManualBtn.addEventListener('click', addManualModel);
+  manualInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addManualModel();
+    }
+  });
 
-  const editor = el('div', 'models-editor');
-  const modelsHead = el('div', 'models-head');
-  modelsHead.append(el('label', null, 'Модели'));
-  const hint = el('span', 'muted-small', 'одна строка — одна модель, необязательно: id | контекст');
-  modelsHead.append(hint);
-  editor.append(modelsHead, modelsInput);
+  clearBtn.addEventListener('click', () => {
+    models = [];
+    renderModelsList();
+  });
 
-  const autoRow = el('label', 'field checkbox');
-  const autoInput = el('input');
-  autoInput.type = 'checkbox';
-  autoInput.checked = !editing;
-  autoRow.append(autoInput, el('span', null, 'Загрузить список моделей сразу после сохранения'));
-  editor.append(autoRow);
-  body.append(editor);
+  async function saveProviderPayload() {
+    const name = nameInput.value.trim();
+    const baseUrl = urlInput.value.trim().replace(/\/+$/, '');
+    if (!name) {
+      toast('Укажите название провайдера.', 'error');
+      return null;
+    }
+    if (!baseUrl) {
+      toast('Укажите Base URL.', 'error');
+      return null;
+    }
+    const payload = { name, base_url: baseUrl };
+    if (currentProvider) payload.id = currentProvider.id;
+    if (keyInput.value.trim()) payload.api_key = keyInput.value.trim();
+    payload.models = models.map((m) => ({ id: m.id, name: m.name || m.id, context: m.context || 0 }));
+    const result = await api('/api/providers', { method: 'POST', body: payload });
+    currentProvider = result.provider;
+    await reloadConfig();
+    return result.provider;
+  }
+
+  loadBtn.addEventListener('click', async () => {
+    const original = loadBtn.textContent;
+    loadBtn.disabled = true;
+    loadBtn.textContent = 'Загрузка...';
+    try {
+      const saved = await saveProviderPayload();
+      if (!saved) return;
+      const refreshed = await api(
+        '/api/providers/' + encodeURIComponent(saved.id) + '/refresh',
+        { method: 'POST', body: {} }
+      );
+      await reloadConfig();
+      const fresh = (state.config.providers || []).find((p) => p.id === saved.id);
+      const fetched = (fresh && fresh.models) || [];
+      fetched.forEach((m) => {
+        if (!models.some((k) => k.id === m.id)) {
+          models.push({ id: m.id, name: m.name || m.id, context: m.context || 0 });
+        }
+      });
+      models.sort((a, b) => a.id.toLowerCase().localeCompare(b.id.toLowerCase()));
+      renderModelsList();
+      toast('Загружено моделей: ' + (refreshed.count || fetched.length));
+    } catch (error) {
+      toast('Не удалось загрузить модели: ' + error.message, 'error');
+    } finally {
+      loadBtn.disabled = false;
+      loadBtn.textContent = original;
+    }
+  });
+
+  renderModelsList();
+  updateCount();
 
   const actions = [
     { label: 'Отмена' },
@@ -2590,39 +2846,9 @@ function openProviderModal(provider) {
       label: editing ? 'Сохранить' : 'Добавить',
       primary: true,
       onClick: async () => {
-        const name = nameInput.value.trim();
-        const baseUrl = urlInput.value.trim().replace(/\/+$/, '');
-        if (!name) {
-          toast('Укажите название провайдера.', 'error');
-          return false;
-        }
-        if (!baseUrl) {
-          toast('Укажите Base URL.', 'error');
-          return false;
-        }
-        const payload = { name, base_url: baseUrl };
-        if (editing) payload.id = provider.id;
-        if (keyInput.value.trim()) payload.api_key = keyInput.value.trim();
-        const models = parseModels(modelsInput.value);
-        if (models.length) payload.models = models;
-
-        const result = await api('/api/providers', { method: 'POST', body: payload });
-        await reloadConfig();
-
-        if (autoInput.checked) {
-          try {
-            const refreshed = await api(
-              '/api/providers/' + encodeURIComponent(result.provider.id) + '/refresh',
-              { method: 'POST', body: {} }
-            );
-            await reloadConfig();
-            toast('Провайдер сохранён · моделей: ' + refreshed.count);
-          } catch (error) {
-            toast('Провайдер сохранён, но модели не загрузились: ' + error.message, 'error');
-          }
-        } else {
-          toast('Провайдер сохранён');
-        }
+        const saved = await saveProviderPayload();
+        if (!saved) return false;
+        toast('Провайдер сохранён');
         return true;
       },
     },
@@ -2632,10 +2858,21 @@ function openProviderModal(provider) {
     title: editing ? 'Изменить провайдера' : 'Новый провайдер',
     body,
     actions,
+    wide: true,
   });
 }
 
 /* ---------------------------------------------------------------- bootstrap */
+
+document.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+});
+
+document.addEventListener('keydown', (event) => {
+  const key = (event.key || '').toLowerCase();
+  if (key === 'f12') { event.preventDefault(); return; }
+  if (event.ctrlKey && event.shiftKey && ['i', 'j', 'c'].includes(key)) { event.preventDefault(); return; }
+});
 
 window.addEventListener('error', (event) => {
   if (event && event.message) {

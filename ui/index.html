@@ -70,14 +70,17 @@
           <span data-icon="menu"></span>
         </button>
 
-        <button id="workspace-chip" class="workspace-chip" title="Выбрать папку проекта">
-          <span class="workspace-icon" data-icon="folder"></span>
-          <span class="workspace-text">
-            <span id="workspace-name" class="workspace-name">Выберите проект</span>
-            <span id="workspace-path" class="workspace-path">Папка не выбрана</span>
-          </span>
-          <span class="workspace-chevron" data-icon="chevron-down"></span>
-        </button>
+        <div class="workspace-wrap">
+          <button id="workspace-chip" class="workspace-chip" title="Выбрать папку проекта">
+            <span class="workspace-icon" data-icon="folder"></span>
+            <span class="workspace-text">
+              <span id="workspace-name" class="workspace-name">Выберите проект</span>
+              <span id="workspace-path" class="workspace-path">Папка не выбрана</span>
+            </span>
+            <span class="workspace-chevron" data-icon="chevron-down"></span>
+          </button>
+          <div id="workspace-menu" class="workspace-menu hidden"></div>
+        </div>
 
         <div class="topbar-spacer"></div>
 
@@ -135,6 +138,16 @@
   <div id="toast" class="toast hidden" role="status"></div>
   <div id="modal-root"></div>
 
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('target-theme');
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var resolved = (t === 'light' || t === 'dark') ? t : (dark ? 'dark' : 'light');
+        document.documentElement.dataset.theme = resolved;
+      } catch (_) {}
+    })();
+  </script>
   <script src="/app.js"></script>
 </body>
 </html>

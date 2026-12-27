@@ -48,7 +48,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/chat", post(chat))
         .route("/api/chat/cancel", post(cancel_chat))
         .route("/api/approvals/{id}", post(approval_decision))
-        .route("/api/workspace", post(set_workspace))
+        .route("/api/workspace", post(set_workspace).delete(delete_workspace))
         .route("/api/dialog/directory", post(pick_directory))
         .route("/api/dialog/files", post(pick_files))
         .route("/api/tree", get(tree))
@@ -154,7 +154,7 @@ async fn get_config(State(state): State<Arc<AppState>>) -> Json<Value> {
 #[derive(Deserialize)]
 struct ConfigUpdate {
     max_steps: Option<usize>,
-    temperature: Option<f32>,
+    temperature: Option<f64>,
     theme: Option<String>,
     auto_approve_edits: Option<bool>,
     auto_approve_commands: Option<bool>,
@@ -173,7 +173,7 @@ async fn put_config(
             config.temperature = temperature.clamp(0.0, 2.0);
         }
         if let Some(theme) = request.theme {
-            if theme == "dark" || theme == "light" {
+            if theme == "dark" || theme == "light" || theme == "system" {
                 config.theme = theme;
             }
         }
@@ -655,6 +655,32 @@ async fn set_workspace(
     }
 
     Ok(Json(json!({
+        "workspace": workspace,
+        "workspaces": state.workspaces().await,
+    })))
+}
+
+async fn delete_workspace(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<WorkspaceRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let workspace = canonical_workspace(&request.path)?;
+    let to_delete = state.sessions.read().await.sessions_in_workspace(&workspace);
+    {
+        let mut sessions = state.sessions.write().await;
+        for id in &to_delete {
+            let _ = sessions.remove(id);
+        }
+    }
+    {
+        let mut config = state.config.write().await;
+        config.forget_workspace(&workspace);
+    }
+    state.save_config().await;
+
+    Ok(Json(json!({
+        "ok": true,
+        "deleted_sessions": to_delete.len(),
         "workspace": workspace,
         "workspaces": state.workspaces().await,
     })))

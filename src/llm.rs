@@ -138,7 +138,7 @@ impl LlmClient {
         model: &str,
         messages: Vec<Value>,
         tools: Value,
-        temperature: f32,
+        temperature: f64,
         cancel: &CancellationToken,
         tx: &UnboundedSender<ChatEvent>,
     ) -> Result<AssistantTurn> {
@@ -313,7 +313,7 @@ impl LlmClient {
         model: &str,
         messages: Vec<Value>,
         tools: Value,
-        temperature: Option<f32>,
+        temperature: Option<f64>,
     ) -> Result<AssistantTurn> {
         let url = self.endpoint("/chat/completions");
         let mut body = json!({

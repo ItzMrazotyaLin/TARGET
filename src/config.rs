@@ -68,7 +68,7 @@ pub struct Config {
     pub last_workspace: Option<String>,
     pub recent_workspaces: Vec<String>,
     pub max_steps: usize,
-    pub temperature: f32,
+    pub temperature: f64,
     pub theme: String,
     pub auto_approve_edits: bool,
     pub auto_approve_commands: bool,
@@ -84,7 +84,7 @@ impl Default for Config {
             recent_workspaces: Vec::new(),
             max_steps: 30,
             temperature: 0.2,
-            theme: "dark".to_string(),
+            theme: "system".to_string(),
             auto_approve_edits: false,
             auto_approve_commands: false,
         }
@@ -115,7 +115,7 @@ impl Config {
             "last_workspace": self.last_workspace,
             "recent_workspaces": self.recent_workspaces,
             "max_steps": self.max_steps,
-            "temperature": self.temperature,
+            "temperature": ((self.temperature * 100.0).round() / 100.0),
             "theme": self.theme,
             "auto_approve_edits": self.auto_approve_edits,
             "auto_approve_commands": self.auto_approve_commands,
@@ -164,6 +164,13 @@ impl Config {
         self.recent_workspaces.retain(|item| item != path);
         self.recent_workspaces.insert(0, path.to_string());
         self.recent_workspaces.truncate(12);
+    }
+
+    pub fn forget_workspace(&mut self, path: &str) {
+        self.recent_workspaces.retain(|item| item != path);
+        if self.last_workspace.as_deref() == Some(path) {
+            self.last_workspace = self.recent_workspaces.first().cloned();
+        }
     }
 
     pub fn set_active(&mut self, provider_id: &str, model_id: &str) {

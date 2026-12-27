@@ -307,6 +307,14 @@ impl SessionStore {
         list
     }
 
+    pub fn sessions_in_workspace(&self, workspace: &str) -> Vec<String> {
+        self.sessions
+            .values()
+            .filter(|session| session.workspace == workspace)
+            .map(|session| session.id.clone())
+            .collect()
+    }
+
     fn path_for(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.json"))
     }

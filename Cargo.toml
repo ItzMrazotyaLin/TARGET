@@ -1,6 +1,6 @@
 [package]
 name = "target"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.80"
 description = "TARGET - a local, open LLM agent harness with a desktop interface."
